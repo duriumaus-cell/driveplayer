@@ -10,6 +10,7 @@
 <title>DrivePlayer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
 <style>
   :root {
     --bg: #0a0a0a;
@@ -210,6 +211,15 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    margin-bottom: 2px;
+  }
+
+  .track-artist {
+    font-size: 14px;
+    color: var(--text-sec);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     margin-bottom: 4px;
   }
 
@@ -223,8 +233,8 @@
   /* Progress */
   .progress-wrap {
     width: 100%;
-    margin-bottom: 8px;
-    padding: 8px 0;
+    margin-bottom: 4px;
+    padding: 10px 0;
     cursor: pointer;
     position: relative;
   }
@@ -234,7 +244,6 @@
     background: var(--surface2);
     border-radius: 2px;
     position: relative;
-    overflow: hidden;
   }
 
   .progress-fill {
@@ -242,8 +251,25 @@
     background: var(--accent);
     border-radius: 2px;
     width: 0%;
-    transition: width 0.4s linear;
+    transition: width 0.3s linear;
+    position: relative;
   }
+
+  .progress-fill::after {
+    content: '';
+    position: absolute;
+    right: -5px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--text);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .progress-wrap:hover .progress-fill::after { opacity: 1; }
 
   .time-row {
     display: flex;
@@ -251,6 +277,7 @@
     font-family: 'DM Mono', monospace;
     font-size: 11px;
     color: var(--text-ter);
+    margin-top: 2px;
   }
 
   /* Controls */
@@ -500,6 +527,7 @@
 
     <div class="track-info">
       <div class="track-name" id="trackName">DrivePlayer</div>
+      <div class="track-artist" id="trackArtist"></div>
       <div class="track-format" id="trackFormat">загрузи папку</div>
     </div>
 
@@ -683,19 +711,35 @@ function select(idx) {
   const name = t.name.replace(/\.[^.]+$/,'');
   const ext = t.name.split('.').pop().toUpperCase();
   document.getElementById('trackName').textContent = name;
+  document.getElementById('trackArtist').textContent = '';
   document.getElementById('trackFormat').textContent = ext;
+  document.getElementById('artPlaceholder').style.display = 'flex';
+  document.getElementById('artImg').style.display = 'none';
 
-  if (t.thumbnailLink) {
-    document.getElementById('artPlaceholder').style.display = 'none';
-    const img = document.getElementById('artImg');
-    img.src = t.thumbnailLink;
-    img.style.display = 'block';
-  } else {
-    document.getElementById('artPlaceholder').style.display = 'flex';
-    document.getElementById('artImg').style.display = 'none';
+  const streamUrl = `https://www.googleapis.com/drive/v3/files/${t.id}?alt=media&key=${API_KEY}`;
+
+  // Load ID3 tags for MP3
+  if (ext === 'MP3') {
+    jsmediatags.read(streamUrl, {
+      onSuccess(tag) {
+        const tags = tag.tags;
+        if (tags.title) document.getElementById('trackName').textContent = tags.title;
+        if (tags.artist) document.getElementById('trackArtist').textContent = tags.artist;
+        if (tags.picture) {
+          const pic = tags.picture;
+          const base64 = pic.data.reduce((s, b) => s + String.fromCharCode(b), '');
+          const url = `data:${pic.format};base64,${btoa(base64)}`;
+          document.getElementById('artPlaceholder').style.display = 'none';
+          const img = document.getElementById('artImg');
+          img.src = url;
+          img.style.display = 'block';
+        }
+      },
+      onError() {}
+    });
   }
 
-  audio.src = `https://www.googleapis.com/drive/v3/files/${t.id}?alt=media&key=${API_KEY}`;
+  audio.src = streamUrl;
   audio.load();
   document.getElementById('playBtn').disabled = false;
   audio.play().catch(e => setStatus(e.message, true));
